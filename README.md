@@ -1,8 +1,19 @@
-# 🛡️ AWS Adversary Emulation Lab: Wazuh & Stratus Red Team
+# AWS Adversary Emulation Lab: Wazuh & Stratus Red Team
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![AWS](https://img.shields.io/badge/AWS-FF9900?style=flat&logo=amazonaws&logoColor=white)](https://aws.amazon.com/)
-[![Wazuh](https://img.shields.io/badge/Wazuh-2ECDA5?style=flat&logo=wazuh&logoColor=white)](https://wazuh.com/)
+**Problem.** A SIEM that has never seen an attack is a guess. Plenty of AWS accounts ship CloudTrail logs somewhere without ever checking whether a real attacker technique would raise an alert.
+
+**Approach.** I pointed a Wazuh manager on EC2 at the account's CloudTrail bucket (the `aws-s3` wodle, read-only bucket access through an instance role), then detonated four real AWS attack techniques with Stratus Red Team from an MFA-gated role (`aws-vault`, no long-lived keys in the shell): EC2 password-data theft, opening SSH to the internet on a security group, backdooring an IAM role trust policy, and disabling CloudTrail management events with an event selector.
+
+**Result.** Run on 7 and 8 October 2025. Wazuh raised alerts mapped to MITRE ATT&CK for three of the four techniques, shown in the screenshots below:
+
+| Technique (Stratus ID) | Wazuh rule | Level | MITRE |
+|---|---|---|---|
+| EC2 password data retrieval (`aws.credential-access.ec2-get-password-data`) | 100100, and 100101 for repeated attempts | 5, 12 | Collection |
+| IAM role backdoor (`aws.persistence.iam-backdoor-role`) | 100103 | 12 | T1098.001 Persistence |
+| CloudTrail event selectors (`aws.defense-evasion.cloudtrail-event-selectors`) | 100104 | 12 | T1562.008 Defense Evasion |
+| Security group port 22 open (`aws.exfiltration.ec2-security-group-open-port-22-ingress`) | no dedicated alert in the capture | | |
+
+The port-22 screenshot shows only host events from that window, not an alert on the security-group change, so that technique is the detection gap to close next. The full MITRE report export is in [`wazuh-module-overview-mitre-1759856882.pdf`](./wazuh-module-overview-mitre-1759856882.pdf).
 
 ## 📖 Overview
 
@@ -21,8 +32,6 @@ This project implements a robust **Security Information and Event Management (SI
 - 🛡️ **Automated Threat Detection** for AWS environments
 - 🧪 **Real Attack Simulation** using Stratus Red Team
 - 📊 **Centralized Logging & Monitoring** with Wazuh
-- 🔄 **Automated Response** to security incidents
-- 📈 **Compliance Reporting** for common security frameworks
 
 ## 🏗️ Architecture Overview
 
@@ -259,8 +268,8 @@ This project successfully demonstrates how to build a robust security monitoring
 
 ### Key Achievements
 
-- **Comprehensive Threat Detection**: Successfully detected and analyzed various attack vectors including credential access, privilege escalation, and defense evasion techniques.
-- **Automated Security Testing**: Integrated Stratus Red Team for continuous security validation of our AWS environment.
+- **Threat Detection**: Detected credential access, persistence and defense evasion techniques from CloudTrail logs.
+- **Repeatable Attack Testing**: Stratus Red Team techniques can be warmed up, detonated and cleaned up on demand.
 - **Centralized Monitoring**: Established a centralized logging and monitoring solution with Wazuh for real-time security event analysis.
 - **Secure Access Control**: Implemented a zero-trust security model with MFA protection and least-privilege IAM roles.
 
@@ -272,21 +281,9 @@ Our Wazuh deployment has generated a comprehensive security report detailing the
 
 ### Key Findings
 
-1. **Attack Detection**: Successfully identified and alerted on multiple attack techniques including:
-   - Credential access via EC2 password data retrieval
-   - IAM privilege escalation attempts
-   - CloudTrail logging disruption
-   - Unauthorized security group modifications
-
-2. **Response Times**: Average detection time for critical threats was under 5 minutes from initial compromise attempt.
-
-3. **Coverage**: The solution provides comprehensive coverage of the MITRE ATT&CK framework, particularly in the following areas:
-   - Initial Access
-   - Execution
-   - Persistence
-   - Privilege Escalation
-   - Defense Evasion
-   - Credential Access
+1. **Attack detection:** alerts fired for EC2 password-data retrieval (rules 100100 and 100101), the IAM role backdoor (100103) and CloudTrail logging disruption (100104).
+2. **Gap:** the security-group change that opened port 22 to the internet did not produce a dedicated alert in this run.
+3. **Latency:** the CloudTrail wodle polls the bucket every 10 minutes (`<interval>10m</interval>`), and CloudTrail itself delivers logs in batches, so detection here is near-real-time at best, not instant.
 
 ### Next Steps
 
